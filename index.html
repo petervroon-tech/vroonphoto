@@ -22,7 +22,7 @@
   <div id="update-banner">
     <div class="upd-left">
       <span>🚀</span>
-      <span><strong id="upd-ver">v1.7.10</strong> beschikbaar &bull; <span id="upd-note">Naadloze Patch-Exemplar &amp; Poisson Objectverwijdering</span></span>
+      <span><strong id="upd-ver">v1.8.0</strong> beschikbaar &bull; <span id="upd-note">Naadloze Patch-Exemplar &amp; Poisson Objectverwijdering</span></span>
     </div>
     <div class="upd-right">
       <button class="btn-upd" id="btn-apply-upd">Nu bijwerken</button>
@@ -43,7 +43,7 @@
         <span id="ver-pill" class="ver-pill" onclick="checkVersion(false)"
           title="Klik om te controleren op updates / geforceerd te herladen">
           <span id="ver-dot" class="dot green"></span>
-          <span id="ver-txt">v1.7.10</span> 🔄
+          <span id="ver-txt">v1.8.0</span> 🔄
         </span>
         <a href="reset.html" class="btn-reset-header" title="Geheugen leegmaken &amp; verse app starten">🧹 Reset</a>
         <a href="lightcraft/" target="_blank" class="btn-reset-header" style="color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" title="Open LightCraft RAW studio (voor iPad &amp; Desktop)">✨ LightCraft</a>
@@ -131,6 +131,14 @@
             </div>
             <div style="font-size: 10px; color: var(--text-muted); line-height: 1.35;">
               Schilder over een willekeurig deel van de foto (gezicht, lucht, ogen, kleding, schaduw) met <strong>pen, vinger of muis</strong>. Pas hieronder direct alle eigenschappen van dat specifieke deel aan!
+            </div>
+
+            <!-- AI Slimme Maskers (Lightroom CC) -->
+            <div style="font-size: 10px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.4px;">🤖 AI Slimme Maskers (1-Klik):</div>
+            <div style="display: flex; gap: 4px;">
+              <button id="btn-ai-mask-subject" class="btn-secondary" style="flex: 1; font-size: 10px; padding: 5px 3px;" title="Selecteer automatisch het hoofdonderwerp of portret">👤 Onderwerp</button>
+              <button id="btn-ai-mask-sky" class="btn-secondary" style="flex: 1; font-size: 10px; padding: 5px 3px;" title="Selecteer automatisch de lucht">☁️ Lucht</button>
+              <button id="btn-ai-mask-bg" class="btn-secondary" style="flex: 1; font-size: 10px; padding: 5px 3px;" title="Selecteer automatisch de achtergrond">🌄 Achtergrond</button>
             </div>
 
             <!-- Penseel & Gum Schakelaar + Overlay Knop -->
@@ -696,7 +704,10 @@
       <div class="accordion-panel">
         <div class="panel-header highlight-cyan">
           <span>☀️ Belichting &amp; Kleur</span>
-          <button class="btn-reset-section" data-section="tone">Reset</button>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <button id="btn-auto-tone" class="btn-secondary" style="font-size: 9.5px; padding: 2px 6px; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" title="Analyseer histogram en optimaliseer automatisch belichting, contrast, hooglichten en schaduwen">✨ Auto</button>
+            <button class="btn-reset-section" data-section="tone">Reset</button>
+          </div>
         </div>
         <div class="panel-content">
           <div class="control-row">
@@ -993,6 +1004,198 @@
         </div>
       </div>
 
+      <!-- SECTIE 5: AANWEZIGHEID (TEXTUUR, HELDERHEID & NEVEL VERWIJDEREN - LIGHTROOM) -->
+      <div class="accordion-panel">
+        <div class="panel-header highlight-cyan">
+          <span>✨ Aanwezigheid &amp; Nevel</span>
+          <button class="btn-reset-section" data-section="presence">Reset</button>
+        </div>
+        <div class="panel-content">
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Textuur (Fijne Details)</span>
+              <span id="slider-texture-val">0</span>
+            </div>
+            <input type="range" id="slider-texture" data-param="texture" min="-100" max="100" value="0"
+              class="param-slider" title="Versterkt of verzacht fijne microdetails zonder huidtinten te verstoren">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Helderheid (Clarity)</span>
+              <span id="slider-clarity-val">0</span>
+            </div>
+            <input type="range" id="slider-clarity" data-param="clarity" min="-100" max="100" value="0"
+              class="param-slider" title="Lokaal middentonen-contrast voor extra diepte en kracht">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Nevel Verwijderen (Dehaze)</span>
+              <span id="slider-dehaze-val">0</span>
+            </div>
+            <input type="range" id="slider-dehaze" data-param="dehaze" min="-100" max="100" value="0"
+              class="param-slider" title="Verwijdert mist en atmosferische waas, of voegt zachte mist toe">
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTIE 6: LENSVERVAGING & BOKEH (LIGHTROOM AI DIEPTE) -->
+      <div class="accordion-panel">
+        <div class="panel-header highlight-cyan">
+          <span>📸 Lensvervaging (Bokeh)</span>
+          <button class="btn-reset-section" data-section="lens_blur">Reset</button>
+        </div>
+        <div class="panel-content">
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Vervaging (Achtergrond)</span>
+              <span id="slider-lens-blur-val">0</span>
+            </div>
+            <input type="range" id="slider-lens-blur" data-param="lensBlurAmount" min="0" max="100" value="0"
+              class="param-slider" title="Creëert zachte optische achtergrondonscherpte (bokeh) met onderwerpbehoud">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Scherptebereik (Focus)</span>
+              <span id="slider-lens-focus-val">50</span>
+            </div>
+            <input type="range" id="slider-lens-focus" data-param="lensBlurFocus" min="10" max="100" value="50"
+              class="param-slider" title="Bepaalt hoe groot het scherpe gebied rondom het onderwerp blijft">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Bokeh Lichtbollen (Boost)</span>
+              <span id="slider-lens-bokeh-val">30</span>
+            </div>
+            <input type="range" id="slider-lens-bokeh" data-param="lensBlurBokeh" min="0" max="100" value="30"
+              class="param-slider" title="Versterkt lichte puntjes in de onscherpe achtergrond">
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTIE 7: KLEURMIXER & PUNTKLEUR (HSL) -->
+      <div class="accordion-panel">
+        <div class="panel-header highlight-cyan">
+          <span>🎨 Kleurmixer &amp; Puntkleur</span>
+          <button class="btn-reset-section" data-section="hsl">Reset</button>
+        </div>
+        <div class="panel-content">
+          <div style="display: flex; gap: 4px; align-items: center; margin-bottom: 4px;">
+            <select id="hsl-channel-select" class="form-select" style="flex: 1; font-size: 10.5px; padding: 4px 6px; background: var(--bg-panel-sub); color: var(--text-main); border: 1px solid var(--border-glow); border-radius: var(--radius-sm);">
+              <option value="0">🔴 Rood</option>
+              <option value="1">🟠 Oranje (Huid)</option>
+              <option value="2">🟡 Geel</option>
+              <option value="3">🟢 Groen</option>
+              <option value="4">🩵 Cyaan / Aqua</option>
+              <option value="5">🔵 Blauw (Lucht)</option>
+              <option value="6">🟣 Paars / Magenta</option>
+            </select>
+            <button id="btn-point-color-picker" class="btn-secondary" style="font-size: 10px; padding: 4px 7px;" title="Puntkleur: klik op een kleur in de foto om precies dat kleurkanaal aan te passen">🎯 Pipet</button>
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Kleurtoon (Tint)</span>
+              <span id="hsl-hue-val">0</span>
+            </div>
+            <input type="range" id="slider-hsl-hue" min="-50" max="50" value="0" class="param-slider-hsl">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Verzadiging</span>
+              <span id="hsl-sat-val">0</span>
+            </div>
+            <input type="range" id="slider-hsl-sat" min="-100" max="100" value="0" class="param-slider-hsl">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Helderheid (Luminantie)</span>
+              <span id="hsl-lum-val">0</span>
+            </div>
+            <input type="range" id="slider-hsl-lum" min="-100" max="100" value="0" class="param-slider-hsl">
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTIE 8: KLEURGRADATIE (COLOR GRADING: SCHADUWEN, MIDDENTONEN, HOOGLICHTEN) -->
+      <div class="accordion-panel">
+        <div class="panel-header highlight-cyan">
+          <span>🌈 Kleurgradatie (3-Weg)</span>
+          <button class="btn-reset-section" data-section="color_grade">Reset</button>
+        </div>
+        <div class="panel-content">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px;">
+            <button class="btn-secondary cg-preset-btn" data-cg="teal_orange" style="font-size: 9.5px; padding: 4px;">🎬 Filmisch</button>
+            <button class="btn-secondary cg-preset-btn" data-cg="warm_vintage" style="font-size: 9.5px; padding: 4px;">☀️ Warm Goud</button>
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Schaduwen Tint (0-360°)</span>
+              <span id="slider-cg-shad-hue-val">210</span>
+            </div>
+            <input type="range" id="slider-cg-shad-hue" data-param="cgShadowHue" min="0" max="360" value="210" class="param-slider">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Schaduwen Sterkte</span>
+              <span id="slider-cg-shad-sat-val">0</span>
+            </div>
+            <input type="range" id="slider-cg-shad-sat" data-param="cgShadowSat" min="0" max="100" value="0" class="param-slider">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Middentonen Tint</span>
+              <span id="slider-cg-mid-hue-val">35</span>
+            </div>
+            <input type="range" id="slider-cg-mid-hue" data-param="cgMidHue" min="0" max="360" value="35" class="param-slider">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Middentonen Sterkte</span>
+              <span id="slider-cg-mid-sat-val">0</span>
+            </div>
+            <input type="range" id="slider-cg-mid-sat" data-param="cgMidSat" min="0" max="100" value="0" class="param-slider">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Hooglichten Tint</span>
+              <span id="slider-cg-high-hue-val">40</span>
+            </div>
+            <input type="range" id="slider-cg-high-hue" data-param="cgHighHue" min="0" max="360" value="40" class="param-slider">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Hooglichten Sterkte</span>
+              <span id="slider-cg-high-sat-val">0</span>
+            </div>
+            <input type="range" id="slider-cg-high-sat" data-param="cgHighSat" min="0" max="100" value="0" class="param-slider">
+          </div>
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Balans (Schaduw ◄► Licht)</span>
+              <span id="slider-cg-balance-val">0</span>
+            </div>
+            <input type="range" id="slider-cg-balance" data-param="cgBalance" min="-100" max="100" value="0" class="param-slider">
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTIE 9: REFLECTIES VERWIJDEREN (LIGHTROOM AI HERSTEL) -->
+      <div class="accordion-panel">
+        <div class="panel-header highlight-cyan">
+          <span>🪟 Reflecties Verwijderen</span>
+          <button class="btn-reset-section" data-section="reflection">Reset</button>
+        </div>
+        <div class="panel-content">
+          <div class="control-row">
+            <div class="control-label-group">
+              <span>Glas &amp; Schittering Herstel</span>
+              <span id="slider-reflection-val">0</span>
+            </div>
+            <input type="range" id="slider-reflection" data-param="reflectionRemoval" min="0" max="100" value="0"
+              class="param-slider" title="Onderdrukt hinderlijke raam-, glas- en waterreflecties en herstelt diep contrast">
+          </div>
+        </div>
+      </div>
+
     </aside>
   </main>
 
@@ -1239,10 +1442,27 @@
             </div>
           </div>
 
-          <!-- 9. Sneltoetsen & Gebaren -->
+          <!-- 9. Nieuwste Lightroom CC Functies -->
+          <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 10px 12px;">
+            <div style="font-weight: 700; color: #38bdf8; font-size: 12px; margin-bottom: 3px;">
+              🚀 9. Nieuwste Lightroom CC Functies (v1.8.0)
+            </div>
+            <div style="color: #cbd5e1; font-size: 11.5px;">
+              <strong>Nieuw toegevoegd:</strong>
+              • <strong>✨ Auto Toon:</strong> Histogram-analyse voor optimale belichting &amp; contrast met 1 klik.<br>
+              • <strong>🤖 AI Slimme Maskers:</strong> Selecteer met 1 klik <em>Onderwerp</em>, <em>Lucht</em> of <em>Achtergrond</em> in het penseelpaneel.<br>
+              • <strong>✨ Aanwezigheid:</strong> Textuur, Helderheid (Clarity) en Nevel Verwijderen (Dehaze).<br>
+              • <strong>📸 Lensvervaging (Bokeh):</strong> Optische achtergrondonscherpte met gezichtsbehoud &amp; lichtbollen-boost.<br>
+              • <strong>🎨 Kleurmixer &amp; Puntkleur:</strong> HSL per kleur + 🎯 Pipet om kleuren direct op de foto aan te klikken.<br>
+              • <strong>🌈 Kleurgradatie (3-Weg):</strong> Schaduwen, Middentonen en Hooglichten afzonderlijk kleuren.<br>
+              • <strong>🪟 Reflecties Verwijderen:</strong> Onderdrukt hinderlijke glas- en raamreflecties.
+            </div>
+          </div>
+
+          <!-- 10. Sneltoetsen & Gebaren -->
           <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 6px; padding: 10px 12px;">
             <div style="font-weight: 700; color: #38bdf8; font-size: 12px; margin-bottom: 3px;">
-              ⌨️ 9. Handige Sneltoetsen &amp; Touch Gebaren
+              ⌨️ 10. Handige Sneltoetsen &amp; Touch Gebaren
             </div>
             <div style="color: #cbd5e1; font-size: 11.5px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; margin-top: 4px;">
               <div><code>1 t/m 7</code>: Beoordeel actieve foto</div>

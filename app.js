@@ -1220,6 +1220,13 @@ class VroonPhotoApp {
         return {
             exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
             temp: 0, tint: 0, vibrance: 0, saturation: 0,
+            texture: 0, clarity: 0, dehaze: 0,
+            lensBlurAmount: 0, lensBlurFocus: 50, lensBlurBokeh: 30,
+            hslHue: [0, 0, 0, 0, 0, 0, 0],
+            hslSat: [0, 0, 0, 0, 0, 0, 0],
+            hslLum: [0, 0, 0, 0, 0, 0, 0],
+            cgShadowHue: 210, cgShadowSat: 0, cgMidHue: 35, cgMidSat: 0, cgHighHue: 40, cgHighSat: 0, cgBalance: 0,
+            reflectionRemoval: 0,
             stageRedFix: 0, colorBleedReduction: 0, skinProtection: 50, gamutCompress: 50,
             stageBandingReduction: 0,
             smartDeblur: 0, deblurSkinProtect: 75,
@@ -1450,6 +1457,90 @@ class VroonPhotoApp {
         // Topaz Super-Resolution
         document.getElementById('btn-upscale-2x')?.addEventListener('click', () => this.upscale(2));
         document.getElementById('btn-upscale-4x')?.addEventListener('click', () => this.upscale(4));
+
+        // Auto Toon (Lightroom Slimme Autocorrectie)
+        document.getElementById('btn-auto-tone')?.addEventListener('click', () => this.applyAutoTone());
+
+        // AI Slimme Maskers (Onderwerp, Lucht, Achtergrond)
+        document.getElementById('btn-ai-mask-subject')?.addEventListener('click', () => this.generateAIMask('subject'));
+        document.getElementById('btn-ai-mask-sky')?.addEventListener('click', () => this.generateAIMask('sky'));
+        document.getElementById('btn-ai-mask-bg')?.addEventListener('click', () => this.generateAIMask('bg'));
+
+        // Kleurmixer & Puntkleur (HSL)
+        const syncHslChannelUI = () => {
+            const photo = this.getActivePhoto();
+            if (!photo) return;
+            const ch = parseInt(document.getElementById('hsl-channel-select')?.value || '0', 10);
+            const h = (photo.state.hslHue && photo.state.hslHue[ch]) || 0;
+            const s = (photo.state.hslSat && photo.state.hslSat[ch]) || 0;
+            const l = (photo.state.hslLum && photo.state.hslLum[ch]) || 0;
+            const sh = document.getElementById('slider-hsl-hue');
+            const ss = document.getElementById('slider-hsl-sat');
+            const sl = document.getElementById('slider-hsl-lum');
+            if (sh) sh.value = h;
+            if (ss) ss.value = s;
+            if (sl) sl.value = l;
+            const vh = document.getElementById('hsl-hue-val');
+            const vs = document.getElementById('hsl-sat-val');
+            const vl = document.getElementById('hsl-lum-val');
+            if (vh) vh.textContent = h;
+            if (vs) vs.textContent = s;
+            if (vl) vl.textContent = l;
+        };
+        document.getElementById('hsl-channel-select')?.addEventListener('change', syncHslChannelUI);
+        [
+            { id: 'slider-hsl-hue', key: 'hslHue', valId: 'hsl-hue-val' },
+            { id: 'slider-hsl-sat', key: 'hslSat', valId: 'hsl-sat-val' },
+            { id: 'slider-hsl-lum', key: 'hslLum', valId: 'hsl-lum-val' }
+        ].forEach(item => {
+            document.getElementById(item.id)?.addEventListener('input', (e) => {
+                const photo = this.getActivePhoto();
+                if (!photo) return;
+                const ch = parseInt(document.getElementById('hsl-channel-select')?.value || '0', 10);
+                if (!Array.isArray(photo.state[item.key])) photo.state[item.key] = [0, 0, 0, 0, 0, 0, 0];
+                const v = parseInt(e.target.value, 10);
+                photo.state[item.key][ch] = v;
+                const span = document.getElementById(item.valId);
+                if (span) span.textContent = v;
+                this.scheduleRenderActivePhoto();
+            });
+        });
+
+        // Puntkleur Pipet
+        document.getElementById('btn-point-color-picker')?.addEventListener('click', () => {
+            const btn = document.getElementById('btn-point-color-picker');
+            if (this.activeTool === 'point_color') {
+                this.activeTool = 'adjust';
+                btn?.classList.remove('active');
+                if (this.canvas) this.canvas.style.cursor = 'default';
+            } else {
+                this.activeTool = 'point_color';
+                btn?.classList.add('active');
+                if (this.canvas) this.canvas.style.cursor = 'crosshair';
+            }
+        });
+
+        // Snelle Kleurgradatie Presets
+        document.querySelectorAll('.cg-preset-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const photo = this.getActivePhoto();
+                if (!photo) return;
+                const cg = e.currentTarget.dataset.cg;
+                if (cg === 'teal_orange') {
+                    photo.state.cgShadowHue = 195; photo.state.cgShadowSat = 38;
+                    photo.state.cgMidHue = 32; photo.state.cgMidSat = 12;
+                    photo.state.cgHighHue = 38; photo.state.cgHighSat = 32;
+                    photo.state.cgBalance = 0;
+                } else if (cg === 'warm_vintage') {
+                    photo.state.cgShadowHue = 230; photo.state.cgShadowSat = 18;
+                    photo.state.cgMidHue = 42; photo.state.cgMidSat = 22;
+                    photo.state.cgHighHue = 48; photo.state.cgHighSat = 35;
+                    photo.state.cgBalance = 20;
+                }
+                this.syncSliderUIFromPhoto(photo);
+                this.renderActivePhoto();
+            });
+        });
 
         // Lokaal Aanpassingspenseel (Pen, Hand & Muis)
         document.getElementById('tool-local-adjust')?.addEventListener('click', () => this.toggleLocalAdjustTool());
@@ -1888,7 +1979,10 @@ class VroonPhotoApp {
             if (this.activePointers.size === 1) {
                 this.lastPointerPos = null;
                 this.lastLocalPointerPos = null;
-                if (this.activeTool === 'inpaint') {
+                if (this.activeTool === 'point_color') {
+                    this.pickPointColorAt(e.clientX, e.clientY);
+                    return;
+                } else if (this.activeTool === 'inpaint') {
                     this.paintMaskStroke(e.clientX, e.clientY, e.pressure, true);
                 } else if (this.activeTool === 'local_adjust') {
                     this.paintLocalStroke(e.clientX, e.clientY, e.pressure, true);
@@ -2977,6 +3071,22 @@ class VroonPhotoApp {
         });
         const bwToggle = document.getElementById('toggle-bw-mode');
         if (bwToggle) bwToggle.checked = photo.state.bwEnabled;
+        const ch = parseInt(document.getElementById('hsl-channel-select')?.value || '0', 10);
+        const h = (photo.state.hslHue && photo.state.hslHue[ch]) || 0;
+        const sat = (photo.state.hslSat && photo.state.hslSat[ch]) || 0;
+        const l = (photo.state.hslLum && photo.state.hslLum[ch]) || 0;
+        const sh = document.getElementById('slider-hsl-hue');
+        const ss = document.getElementById('slider-hsl-sat');
+        const sl = document.getElementById('slider-hsl-lum');
+        if (sh) sh.value = h;
+        if (ss) ss.value = sat;
+        if (sl) sl.value = l;
+        const vh = document.getElementById('hsl-hue-val');
+        const vs = document.getElementById('hsl-sat-val');
+        const vl = document.getElementById('hsl-lum-val');
+        if (vh) vh.textContent = h;
+        if (vs) vs.textContent = sat;
+        if (vl) vl.textContent = l;
         this.syncBWUI(photo);
     }
 
@@ -3139,6 +3249,11 @@ class VroonPhotoApp {
             );
         }
 
+        // 3b. Reflecties Verwijderen (Lightroom AI Glas & Schittering Herstel)
+        if (photo.state.reflectionRemoval > 0) {
+            this.applyReflectionRemoval(img, photo.state.reflectionRemoval);
+        }
+
         // 4. Lightroom Basics (Belichting, Contrast, Highlights, Shadows, Whites, Blacks, Temp, Tint, Vibrance, Saturation)
         const exp = Math.pow(2.0, photo.state.exposure / 2.0);
         const cont = (photo.state.contrast + 100.0) / 100.0;
@@ -3191,6 +3306,29 @@ class VroonPhotoApp {
             }
         }
 
+        // 4b. Aanwezigheid: Textuur, Helderheid (Clarity) & Nevel Verwijderen (Dehaze)
+        if ((photo.state.texture && photo.state.texture !== 0) ||
+            (photo.state.clarity && photo.state.clarity !== 0) ||
+            (photo.state.dehaze && photo.state.dehaze !== 0)) {
+            this.applyPresence(img, photo.state.texture || 0, photo.state.clarity || 0, photo.state.dehaze || 0);
+        }
+
+        // 4c. Kleurmixer & Puntkleur (HSL per kleurkanaal)
+        if (this.hasHSLAdjustments(photo.state)) {
+            this.applyHSLMixer(img, photo.state.hslHue, photo.state.hslSat, photo.state.hslLum);
+        }
+
+        // 4d. Kleurgradatie (Schaduwen / Middentonen / Hooglichten)
+        if ((photo.state.cgShadowSat > 0) || (photo.state.cgMidSat > 0) || (photo.state.cgHighSat > 0)) {
+            this.applyColorGrading(
+                img,
+                photo.state.cgShadowHue ?? 210, photo.state.cgShadowSat || 0,
+                photo.state.cgMidHue ?? 35, photo.state.cgMidSat || 0,
+                photo.state.cgHighHue ?? 40, photo.state.cgHighSat || 0,
+                photo.state.cgBalance || 0
+            );
+        }
+
         // 5. Knallend Zwart-Wit
         if (photo.state.bwEnabled) {
             this.wasm.punchyBW(
@@ -3201,6 +3339,16 @@ class VroonPhotoApp {
                 photo.state.bwContrast,
                 photo.state.bwClarity,
                 photo.state.bwGrain
+            );
+        }
+
+        // 5b. Lensvervaging & Bokeh (Lightroom AI Diepte)
+        if (photo.state.lensBlurAmount > 0) {
+            this.applyLensBlur(
+                img,
+                photo.state.lensBlurAmount,
+                photo.state.lensBlurFocus ?? 50,
+                photo.state.lensBlurBokeh ?? 30
             );
         }
 
@@ -3222,6 +3370,417 @@ class VroonPhotoApp {
         photo.currentImageData = img;
         this.drawActiveCanvas();
         this.updateHistogram(img);
+    }
+
+    // ═══════════════════════════════════════════════════════
+    //  NIEUWSTE LIGHTROOM CC / CLASSIC FUNCTIES (v1.8.0)
+    // ═══════════════════════════════════════════════════════
+
+    applyAutoTone() {
+        const photo = this.getActivePhoto();
+        if (!photo) return;
+        const d = photo.originalImageData.data;
+        const hist = new Uint32Array(256);
+        let total = 0;
+        let sumLum = 0;
+        for (let i = 0; i < d.length; i += 16) {
+            const lum = Math.min(255, Math.max(0, (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0));
+            hist[lum]++;
+            sumLum += lum;
+            total++;
+        }
+        if (total === 0) return;
+
+        let p2 = 0, p98 = 255, acc = 0;
+        const lowT = total * 0.02, highT = total * 0.98;
+        for (let i = 0; i < 256; i++) {
+            acc += hist[i];
+            if (acc <= lowT) p2 = i;
+            if (acc <= highT) p98 = i;
+        }
+        const avgLum = sumLum / total;
+        const targetEv = Math.max(-2.0, Math.min(2.0, ((124 - avgLum) / 64)));
+        const dynRange = Math.max(20, p98 - p2);
+
+        photo.state.exposure = Math.round(targetEv * 10) / 10;
+        photo.state.contrast = dynRange < 150 ? Math.min(35, Math.round((180 - dynRange) * 0.35)) : 12;
+        photo.state.highlights = p98 > 235 ? -28 : -10;
+        photo.state.shadows = p2 < 25 ? 32 : 14;
+        photo.state.whites = p98 < 220 ? Math.min(35, Math.round((235 - p98) * 0.5)) : 5;
+        photo.state.blacks = p2 > 30 ? -Math.min(35, Math.round((p2 - 12) * 0.6)) : -8;
+        photo.state.vibrance = 18;
+
+        this.syncSliderUIFromPhoto(photo);
+        this.renderActivePhoto();
+    }
+
+    generateAIMask(mode) {
+        const photo = this.getActivePhoto();
+        if (!photo) return;
+        if (this.activeTool !== 'local_adjust') {
+            this.toggleLocalAdjustTool(true);
+        }
+        this.ensurePhotoLocalMask(photo);
+        const w = photo.originalImageData.width;
+        const h = photo.originalImageData.height;
+        const src = photo.originalImageData.data;
+
+        const mCtx = photo.localMaskCtx;
+        const maskImg = mCtx.createImageData(w, h);
+        const md = maskImg.data;
+        const cx = w * 0.5, cy = h * 0.48;
+        const rx = w * 0.32, ry = h * 0.38;
+
+        for (let y = 0; y < h; y++) {
+            const ny = y / h;
+            for (let x = 0; x < w; x++) {
+                const idx = (y * w + x) * 4;
+                const r = src[idx], g = src[idx + 1], b = src[idx + 2];
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                let alpha = 0;
+
+                if (mode === 'sky') {
+                    // Luchtdetectie: bovenste deel, helder of blauw/grijs, zachte overgang
+                    const heightFactor = Math.max(0, Math.min(1, (0.68 - ny) / 0.35));
+                    const isSkyTone = (b >= r - 15 && lum > 85) || lum > 175;
+                    alpha = heightFactor * (isSkyTone ? 255 : Math.max(0, (lum - 110) * 1.4));
+                } else {
+                    // Onderwerp / Portret detectie: centrale ellips + huidtint-boost + voorgrondcontrast
+                    const dx = (x - cx) / rx;
+                    const dy = (y - cy) / ry;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    let subjWeight = Math.max(0, Math.min(1, 1.35 - dist * 0.95));
+                    const isSkin = (r > 75 && g > 45 && b > 25 && r > g && g >= b * 0.85 && (r - b) > 15);
+                    if (isSkin && dist < 1.35) subjWeight = Math.min(1, subjWeight + 0.45);
+                    if (mode === 'bg') subjWeight = 1.0 - subjWeight;
+                    alpha = subjWeight * 255;
+                }
+
+                const a = Math.min(255, Math.max(0, alpha | 0));
+                md[idx] = 255;
+                md[idx + 1] = 255;
+                md[idx + 2] = 255;
+                md[idx + 3] = a;
+            }
+        }
+
+        mCtx.putImageData(maskImg, 0, 0);
+        photo.hasLocalMask = true;
+        this.showLocalMaskOverlay = true;
+        const overlayBtn = document.getElementById('btn-local-toggle-overlay');
+        if (overlayBtn) overlayBtn.classList.add('active');
+        this.drawActiveCanvas();
+    }
+
+    pickPointColorAt(clientX, clientY) {
+        const photo = this.getActivePhoto();
+        if (!photo || !this.canvas) return;
+        const rect = this.canvas.getBoundingClientRect();
+        const px = Math.floor(((clientX - rect.left) / rect.width) * photo.originalImageData.width);
+        const py = Math.floor(((clientY - rect.top) / rect.height) * photo.originalImageData.height);
+        const w = photo.originalImageData.width, h = photo.originalImageData.height;
+        const cx = Math.max(0, Math.min(w - 1, px));
+        const cy = Math.max(0, Math.min(h - 1, py));
+        const d = photo.originalImageData.data;
+        const idx = (cy * w + cx) * 4;
+        const r = d[idx] / 255, g = d[idx + 1] / 255, b = d[idx + 2] / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let hue = 0;
+        if (max !== min) {
+            const delta = max - min;
+            if (max === r) hue = ((g - b) / delta + (g < b ? 6 : 0)) * 60;
+            else if (max === g) hue = ((b - r) / delta + 2) * 60;
+            else hue = ((r - g) / delta + 4) * 60;
+        }
+        // Map hue (0-360) naar 7 kanalen: 0=Rood(0), 1=Oranje(30), 2=Geel(60), 3=Groen(120), 4=Cyaan(180), 5=Blauw(240), 6=Paars(300)
+        const centers = [0, 30, 60, 120, 180, 240, 300];
+        let bestCh = 0, bestDist = 360;
+        for (let i = 0; i < centers.length; i++) {
+            let diff = Math.abs(hue - centers[i]);
+            if (diff > 180) diff = 360 - diff;
+            if (diff < bestDist) { bestDist = diff; bestCh = i; }
+        }
+        const sel = document.getElementById('hsl-channel-select');
+        if (sel) sel.value = String(bestCh);
+        this.activeTool = 'adjust';
+        document.getElementById('btn-point-color-picker')?.classList.remove('active');
+        if (this.canvas) this.canvas.style.cursor = 'default';
+        this.syncSliderUIFromPhoto(photo);
+    }
+
+    hasHSLAdjustments(state) {
+        if (!state.hslHue || !state.hslSat || !state.hslLum) return false;
+        for (let i = 0; i < 7; i++) {
+            if (state.hslHue[i] !== 0 || state.hslSat[i] !== 0 || state.hslLum[i] !== 0) return true;
+        }
+        return false;
+    }
+
+    applyReflectionRemoval(img, amount) {
+        const d = img.data;
+        const strength = (amount / 100.0) * 0.62;
+        for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], g = d[i + 1], b = d[i + 2];
+            const minC = Math.min(r, g, b);
+            const maxC = Math.max(r, g, b);
+            // Spiegelende glasreflectie verhoogt het basisniveau (minC) met wit/neutraal licht
+            if (minC > 45) {
+                const glare = (minC - 45) * strength * (1.0 - Math.min(0.6, (maxC - minC) / 255.0));
+                const scale = 1.0 + strength * 0.28;
+                d[i]     = Math.min(255, Math.max(0, ((r - glare) * scale) | 0));
+                d[i + 1] = Math.min(255, Math.max(0, ((g - glare) * scale) | 0));
+                d[i + 2] = Math.min(255, Math.max(0, ((b - glare) * scale) | 0));
+            }
+        }
+    }
+
+    applyPresence(img, texture, clarity, dehaze) {
+        const w = img.width, h = img.height, d = img.data;
+        const len = w * h;
+
+        // 1. Dehaze (Nevel Verwijderen via donkere kanaal schatting)
+        if (dehaze !== 0) {
+            const dh = dehaze / 100.0;
+            if (dh > 0) {
+                const contrastBoost = 1.0 + dh * 0.35;
+                const satBoost = 1.0 + dh * 0.25;
+                for (let i = 0; i < d.length; i += 4) {
+                    const r = d[i], g = d[i + 1], b = d[i + 2];
+                    const minC = Math.min(r, g, b);
+                    const haze = Math.max(0, minC - 24) * dh * 0.38;
+                    let nr = (r - haze) * contrastBoost;
+                    let ng = (g - haze) * contrastBoost;
+                    let nb = (b - haze) * contrastBoost;
+                    const lum = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+                    d[i]     = Math.min(255, Math.max(0, (lum + (nr - lum) * satBoost) | 0));
+                    d[i + 1] = Math.min(255, Math.max(0, (lum + (ng - lum) * satBoost) | 0));
+                    d[i + 2] = Math.min(255, Math.max(0, (lum + (nb - lum) * satBoost) | 0));
+                }
+            } else {
+                const mist = -dh * 0.45;
+                for (let i = 0; i < d.length; i += 4) {
+                    d[i]     = Math.min(255, (d[i] * (1 - mist) + 235 * mist) | 0);
+                    d[i + 1] = Math.min(255, (d[i + 1] * (1 - mist) + 238 * mist) | 0);
+                    d[i + 2] = Math.min(255, (d[i + 2] * (1 - mist) + 245 * mist) | 0);
+                }
+            }
+        }
+
+        // 2. Textuur & Clarity via snelle separabele box-blur op luminantie
+        if (texture !== 0 || clarity !== 0) {
+            const lumArr = new Float32Array(len);
+            for (let p = 0, i = 0; p < len; p++, i += 4) {
+                lumArr[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            }
+
+            const fastBoxBlur = (src, r) => {
+                const tmp = new Float32Array(len);
+                const out = new Float32Array(len);
+                const win = r * 2 + 1;
+                for (let y = 0; y < h; y++) {
+                    const row = y * w;
+                    let sum = src[row] * (r + 1);
+                    for (let k = 1; k <= r; k++) sum += src[row + Math.min(w - 1, k)];
+                    for (let x = 0; x < w; x++) {
+                        tmp[row + x] = sum / win;
+                        sum += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+                    }
+                }
+                for (let x = 0; x < w; x++) {
+                    let sum = tmp[x] * (r + 1);
+                    for (let k = 1; k <= r; k++) sum += tmp[Math.min(h - 1, k) * w + x];
+                    for (let y = 0; y < h; y++) {
+                        out[y * w + x] = sum / win;
+                        sum += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+                    }
+                }
+                return out;
+            };
+
+            const blurTex = texture !== 0 ? fastBoxBlur(lumArr, 2) : null;
+            const blurClar = clarity !== 0 ? fastBoxBlur(lumArr, 7) : null;
+            const texAmt = (texture / 100.0) * 0.85;
+            const clarAmt = (clarity / 100.0) * 0.75;
+
+            for (let p = 0, i = 0; p < len; p++, i += 4) {
+                const l = lumArr[p];
+                let delta = 0;
+                if (blurTex) delta += (l - blurTex[p]) * texAmt;
+                if (blurClar) {
+                    const midWeight = 1.0 - Math.abs((l / 127.5) - 1.0) * 0.5;
+                    delta += (l - blurClar[p]) * clarAmt * midWeight;
+                }
+                d[i]     = Math.min(255, Math.max(0, (d[i] + delta) | 0));
+                d[i + 1] = Math.min(255, Math.max(0, (d[i + 1] + delta) | 0));
+                d[i + 2] = Math.min(255, Math.max(0, (d[i + 2] + delta) | 0));
+            }
+        }
+    }
+
+    applyHSLMixer(img, hueArr, satArr, lumArr) {
+        const d = img.data;
+        const centers = [0, 30, 60, 120, 180, 240, 300];
+        for (let i = 0; i < d.length; i += 4) {
+            const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255;
+            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+            const delta = max - min;
+            if (delta < 0.015) continue;
+
+            let l = (max + min) * 0.5;
+            let s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+            let h = 0;
+            if (max === r) h = ((g - b) / delta + (g < b ? 6 : 0)) * 60;
+            else if (max === g) h = ((b - r) / delta + 2) * 60;
+            else h = ((r - g) / delta + 4) * 60;
+
+            let dH = 0, dS = 0, dL = 0;
+            for (let c = 0; c < 7; c++) {
+                let dist = Math.abs(h - centers[c]);
+                if (dist > 180) dist = 360 - dist;
+                const width = c <= 2 ? 32 : 55;
+                if (dist < width) {
+                    const w = 1.0 - dist / width;
+                    dH += hueArr[c] * w;
+                    dS += satArr[c] * w;
+                    dL += lumArr[c] * w;
+                }
+            }
+            if (dH === 0 && dS === 0 && dL === 0) continue;
+
+            h = (h + dH * 0.7 + 360) % 360;
+            s = Math.max(0, Math.min(1, s * (1 + dS / 100.0)));
+            l = Math.max(0, Math.min(1, l + (dL / 100.0) * 0.35 * (1 - Math.abs(2 * l - 1))));
+
+            // HSL -> RGB
+            const c = (1 - Math.abs(2 * l - 1)) * s;
+            const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+            const m = l - c * 0.5;
+            let rr = 0, gg = 0, bb = 0;
+            if (h < 60) { rr = c; gg = x; }
+            else if (h < 120) { rr = x; gg = c; }
+            else if (h < 180) { gg = c; bb = x; }
+            else if (h < 240) { gg = x; bb = c; }
+            else if (h < 300) { rr = x; bb = c; }
+            else { rr = c; bb = x; }
+
+            d[i]     = Math.min(255, Math.max(0, ((rr + m) * 255) | 0));
+            d[i + 1] = Math.min(255, Math.max(0, ((gg + m) * 255) | 0));
+            d[i + 2] = Math.min(255, Math.max(0, ((bb + m) * 255) | 0));
+        }
+    }
+
+    applyColorGrading(img, sHue, sSat, mHue, mSat, hHue, hSat, balance) {
+        const hueToRgb = (deg) => {
+            const h = ((deg % 360) + 360) % 360 / 60;
+            const x = 1 - Math.abs((h % 2) - 1);
+            if (h < 1) return [1, x, 0];
+            if (h < 2) return [x, 1, 0];
+            if (h < 3) return [0, 1, x];
+            if (h < 4) return [0, x, 1];
+            if (h < 5) return [x, 0, 1];
+            return [1, 0, x];
+        };
+        const sc = hueToRgb(sHue), mc = hueToRgb(mHue), hc = hueToRgb(hHue);
+        const sAmt = (sSat / 100.0) * 0.45;
+        const mAmt = (mSat / 100.0) * 0.35;
+        const hAmt = (hSat / 100.0) * 0.45;
+        const pivot = 0.5 - (balance / 100.0) * 0.25;
+        const d = img.data;
+
+        for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], g = d[i + 1], b = d[i + 2];
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+            const sw = Math.max(0, 1.0 - lum / Math.max(0.15, pivot));
+            const hw = Math.max(0, (lum - pivot) / Math.max(0.15, 1.0 - pivot));
+            const mw = Math.max(0, 1.0 - sw - hw);
+
+            const tr = (sc[0] - 0.5) * sw * sAmt + (mc[0] - 0.5) * mw * mAmt + (hc[0] - 0.5) * hw * hAmt;
+            const tg = (sc[1] - 0.5) * sw * sAmt + (mc[1] - 0.5) * mw * mAmt + (hc[1] - 0.5) * hw * hAmt;
+            const tb = (sc[2] - 0.5) * sw * sAmt + (mc[2] - 0.5) * mw * mAmt + (hc[2] - 0.5) * hw * hAmt;
+
+            d[i]     = Math.min(255, Math.max(0, (r + tr * 140) | 0));
+            d[i + 1] = Math.min(255, Math.max(0, (g + tg * 140) | 0));
+            d[i + 2] = Math.min(255, Math.max(0, (b + tb * 140) | 0));
+        }
+    }
+
+    applyLensBlur(img, amount, focusRange, bokehBoost) {
+        const w = img.width, h = img.height, d = img.data;
+        const radius = Math.max(2, Math.round((amount / 100.0) * 14));
+        const len = w * h;
+        const tmp = new Uint8ClampedArray(d.length);
+        const blurred = new Uint8ClampedArray(d.length);
+        const win = radius * 2 + 1;
+
+        // Snelle 2-pass separabele blur voor zachte bokeh
+        for (let y = 0; y < h; y++) {
+            const row = y * w;
+            let sr = 0, sg = 0, sb = 0;
+            for (let k = -radius; k <= radius; k++) {
+                const idx = (row + Math.max(0, Math.min(w - 1, k))) * 4;
+                sr += d[idx]; sg += d[idx + 1]; sb += d[idx + 2];
+            }
+            for (let x = 0; x < w; x++) {
+                const outIdx = (row + x) * 4;
+                tmp[outIdx] = (sr / win) | 0;
+                tmp[outIdx + 1] = (sg / win) | 0;
+                tmp[outIdx + 2] = (sb / win) | 0;
+                const addIdx = (row + Math.min(w - 1, x + radius + 1)) * 4;
+                const remIdx = (row + Math.max(0, x - radius)) * 4;
+                sr += d[addIdx] - d[remIdx];
+                sg += d[addIdx + 1] - d[remIdx + 1];
+                sb += d[addIdx + 2] - d[remIdx + 2];
+            }
+        }
+        for (let x = 0; x < w; x++) {
+            let sr = 0, sg = 0, sb = 0;
+            for (let k = -radius; k <= radius; k++) {
+                const idx = (Math.max(0, Math.min(h - 1, k)) * w + x) * 4;
+                sr += tmp[idx]; sg += tmp[idx + 1]; sb += tmp[idx + 2];
+            }
+            for (let y = 0; y < h; y++) {
+                const outIdx = (y * w + x) * 4;
+                blurred[outIdx] = (sr / win) | 0;
+                blurred[outIdx + 1] = (sg / win) | 0;
+                blurred[outIdx + 2] = (sb / win) | 0;
+                const addIdx = (Math.min(h - 1, y + radius + 1) * w + x) * 4;
+                const remIdx = (Math.max(0, y - radius) * w + x) * 4;
+                sr += tmp[addIdx] - tmp[remIdx];
+                sg += tmp[addIdx + 1] - tmp[remIdx + 1];
+                sb += tmp[addIdx + 2] - tmp[remIdx + 2];
+            }
+        }
+
+        // Dieptekaart met onderwerpbehoud in centrum + huidbescherming + bokeh lichtbol boost
+        const cx = w * 0.5, cy = h * 0.48;
+        const maxR = Math.hypot(w * 0.5, h * 0.5) * (focusRange / 100.0 + 0.18);
+        const boost = (bokehBoost / 100.0) * 0.45;
+
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const idx = (y * w + x) * 4;
+                const dist = Math.hypot(x - cx, y - cy);
+                let blurMix = Math.max(0, Math.min(1, (dist - maxR * 0.45) / Math.max(1, maxR * 0.7)));
+                const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+                // Bescherm huidtinten in voorgrond zodat gezichten niet mee vervagen
+                if (r > 80 && g > 50 && r > g && g >= b * 0.85 && dist < maxR * 1.15) {
+                    blurMix *= 0.2;
+                }
+                if (blurMix > 0.01) {
+                    let br = blurred[idx], bg = blurred[idx + 1], bb = blurred[idx + 2];
+                    const bLum = 0.299 * br + 0.587 * bg + 0.114 * bb;
+                    if (bLum > 195 && boost > 0) {
+                        const spec = (bLum - 195) * boost;
+                        br = Math.min(255, br + spec);
+                        bg = Math.min(255, bg + spec);
+                        bb = Math.min(255, bb + spec);
+                    }
+                    d[idx]     = (r * (1 - blurMix) + br * blurMix) | 0;
+                    d[idx + 1] = (g * (1 - blurMix) + bg * blurMix) | 0;
+                    d[idx + 2] = (b * (1 - blurMix) + bb * blurMix) | 0;
+                }
+            }
+        }
     }
 
     drawActiveCanvas() {
@@ -3749,6 +4308,15 @@ class VroonPhotoApp {
         if (s === 'bw_filters') ['bwRed', 'bwGreen', 'bwBlue'].forEach(k => photo.state[k] = d[k]);
         if (s === 'bw') ['bwEnabled', 'bwRed', 'bwGreen', 'bwBlue', 'bwContrast', 'bwClarity', 'bwGrain'].forEach(k => photo.state[k] = d[k]);
         if (s === 'vignette') ['vignetteAmount', 'vignetteMidpoint', 'vignetteFeather'].forEach(k => photo.state[k] = d[k]);
+        if (s === 'presence') ['texture', 'clarity', 'dehaze'].forEach(k => photo.state[k] = d[k]);
+        if (s === 'lens_blur') ['lensBlurAmount', 'lensBlurFocus', 'lensBlurBokeh'].forEach(k => photo.state[k] = d[k]);
+        if (s === 'hsl') {
+            photo.state.hslHue = [0, 0, 0, 0, 0, 0, 0];
+            photo.state.hslSat = [0, 0, 0, 0, 0, 0, 0];
+            photo.state.hslLum = [0, 0, 0, 0, 0, 0, 0];
+        }
+        if (s === 'color_grade') ['cgShadowHue', 'cgShadowSat', 'cgMidHue', 'cgMidSat', 'cgHighHue', 'cgHighSat', 'cgBalance'].forEach(k => photo.state[k] = d[k]);
+        if (s === 'reflection') ['reflectionRemoval'].forEach(k => photo.state[k] = d[k]);
         this.syncSliderUIFromPhoto(photo);
         this.syncLocalUIFromPhoto(photo);
         if (this.activeTool === 'local_adjust') {
