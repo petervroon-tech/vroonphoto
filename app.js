@@ -1217,7 +1217,7 @@ class VroonPhotoApp {
         if (this._renderRaf) return;
         this._renderRaf = requestAnimationFrame(() => {
             this._renderRaf = null;
-            this.renderActivePhoto();
+            this.renderInteractive();
         });
     }
 
@@ -2222,7 +2222,7 @@ class VroonPhotoApp {
             originalFile: meta.originalFile || null,
             isRaw: isRaw,
             originalImageData: new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height),
-            currentImageData: new ImageData(new Uint8ClampedArray(imageData.data), imageData.width, imageData.height),
+            currentImageData: null, // wordt hieronder als getter/setter gedefinieerd
             thumbUrl: thumbUrl,
             state: this.getDefaultState(),
             rating: meta.rating !== undefined ? meta.rating : 0, // 0 = unrated, 1 t/m 7
@@ -2241,6 +2241,22 @@ class VroonPhotoApp {
                 selectiveBW: 'none'
             }
         };
+
+        // currentImageData: deelt (zonder kopie) de buffer van het origineel tot de eerste render,
+        // en geeft via de getter altijd het VOLLEDIGE resultaat, ook na snelle preview-renders.
+        photo._cur = photo.originalImageData;
+        photo._previewDirty = false;
+        Object.defineProperty(photo, 'currentImageData', {
+            configurable: true, enumerable: true,
+            get: () => {
+                if (photo._previewDirty && !photo._flushing) {
+                    photo._flushing = true;
+                    try { this.renderPhotoFull(photo); } finally { photo._flushing = false; }
+                }
+                return photo._cur;
+            },
+            set: (v) => { photo._cur = v; photo._previewDirty = false; }
+        });
 
         // Geen geforceerde bewerkingen bij inlezen: foto's openen 100% neutraal/origineel.
         // De gebruiker kiest zelf via de schuifregelaars of een preset gewenst is.
@@ -2266,6 +2282,11 @@ class VroonPhotoApp {
                 this.showEmptyState();
             }
             return;
+        }
+        const prevPhoto = this.photos[this.activePhotoIndex];
+        if (prevPhoto && prevPhoto !== this.photos[index]) {
+            if (prevPhoto._previewDirty) { try { this.renderPhotoFull(prevPhoto); } catch (e) {} }
+            prevPhoto._proxy = null;
         }
         this.activePhotoIndex = index;
         const photo = this.photos[index];
@@ -3221,14 +3242,109 @@ class VroonPhotoApp {
     //  5. BEWERKINGSENGINE (PER FOTO WEERGAVE & RENDERING)
     // ═══════════════════════════════════════════════════════
 
+    // Volledige-resolutie render van de actieve foto (exact eindresultaat).
     renderActivePhoto() {
         const photo = this.getActivePhoto();
         if (!photo) return;
+        this.renderPhotoFull(photo);
+    }
 
+    renderPhotoFull(photo) {
+        clearTimeout(this._fullTimer);
+        const img = this.runPipeline(photo, photo.originalImageData, false);
+        photo.currentImageData = img; // setter wist de 'preview-dirty' vlag
+        if (photo === this.getActivePhoto()) {
+            this.drawActiveCanvas();
+            this.updateHistogram(img);
+        }
+    }
+
+    // Snelle interactieve render tijdens het slepen van schuifregelaars: werkt op een verkleind
+    // voorbeeld (max PREVIEW_MAX px lange zijde) en schildert dat vergroot op het canvas. Na een
+    // korte pauze volgt automatisch de volledige-resolutie render. Alles wat photo.currentImageData
+    // leest (export, opslaan, upscale, ...) krijgt via de getter altijd het volledige resultaat.
+    renderInteractive() {
+        const photo = this.getActivePhoto();
+        if (!photo) return;
+        const toolOk = this.activeTool === 'adjust' || this.activeTool === 'point_color';
+        const proxy = (toolOk && !this.isBeforeAfterActive) ? this.getPreviewProxy(photo) : null;
+        if (!proxy) { this.renderActivePhoto(); return; }
+
+        const img = this.runPipeline(photo, proxy, true);
+        photo._previewDirty = true;
+
+        const w = photo.originalImageData.width, h = photo.originalImageData.height;
+        if (this.canvas.width !== w || this.canvas.height !== h) {
+            this.canvas.width = w; this.canvas.height = h;
+        }
+        if (!this._previewCanvas) this._previewCanvas = document.createElement('canvas');
+        const pc = this._previewCanvas;
+        if (pc.width !== img.width || pc.height !== img.height) { pc.width = img.width; pc.height = img.height; }
+        pc.getContext('2d').putImageData(img, 0, 0);
+        this.ctx.imageSmoothingEnabled = true;
+        this.ctx.imageSmoothingQuality = 'medium';
+        this.ctx.drawImage(pc, 0, 0, w, h);
+        this.updateHistogram(img);
+
+        clearTimeout(this._fullTimer);
+        this._fullTimer = setTimeout(() => {
+            if (photo._previewDirty) this.renderPhotoFull(photo);
+        }, 220);
+    }
+
+    // Verkleind voorbeeld (box-filter) voor snelle interactieve renders van grote foto's.
+    getPreviewProxy(photo) {
+        const o = photo.originalImageData;
+        if (!o || o.width * o.height <= 3000000) return null; // kleine foto's: direct volledig renderen
+        if (photo._proxy && photo._proxy.srcRef === o) return photo._proxy.img;
+        const PREVIEW_MAX = 1600;
+        const sc = PREVIEW_MAX / Math.max(o.width, o.height);
+        const pw = Math.max(1, Math.round(o.width * sc)), ph = Math.max(1, Math.round(o.height * sc));
+        const out = new ImageData(pw, ph);
+        const sd = o.data, od = out.data, sw = o.width, sh = o.height;
+        const x0 = new Int32Array(pw), x1 = new Int32Array(pw);
+        for (let x = 0; x < pw; x++) {
+            x0[x] = Math.floor(x * sw / pw);
+            x1[x] = Math.max(x0[x] + 1, Math.floor((x + 1) * sw / pw));
+        }
+        for (let y = 0; y < ph; y++) {
+            const y0 = Math.floor(y * sh / ph);
+            const y1 = Math.max(y0 + 1, Math.floor((y + 1) * sh / ph));
+            for (let x = 0; x < pw; x++) {
+                let r = 0, g = 0, b = 0, n = 0;
+                for (let yy = y0; yy < y1; yy++) {
+                    let i = (yy * sw + x0[x]) * 4;
+                    for (let xx = x0[x]; xx < x1[x]; xx++, i += 4) {
+                        r += sd[i]; g += sd[i + 1]; b += sd[i + 2]; n++;
+                    }
+                }
+                const o4 = (y * pw + x) * 4;
+                od[o4] = (r / n + 0.5) | 0; od[o4 + 1] = (g / n + 0.5) | 0; od[o4 + 2] = (b / n + 0.5) | 0; od[o4 + 3] = 255;
+            }
+        }
+        photo._proxy = { srcRef: o, img: out };
+        return out;
+    }
+
+    // Masker van lokale aanpassingen op voorbeeld-formaat (voor de snelle preview).
+    getScaledLocalMask(photo, pw, ph) {
+        if (!photo.localMaskCanvas || !photo.hasLocalMask) return undefined;
+        if (!this._maskScaleCanvas) this._maskScaleCanvas = document.createElement('canvas');
+        const c = this._maskScaleCanvas;
+        c.width = pw; c.height = ph;
+        const cx = c.getContext('2d', { willReadFrequently: true });
+        cx.clearRect(0, 0, pw, ph);
+        cx.drawImage(photo.localMaskCanvas, 0, 0, pw, ph);
+        return cx.getImageData(0, 0, pw, ph).data;
+    }
+
+    // De volledige bewerkingsketen. src = bronbeeld (origineel of verkleind voorbeeld).
+    runPipeline(photo, src, isPreview) {
+        this._pxScale = isPreview ? (src.width / photo.originalImageData.width) : 1;
         const img = new ImageData(
-            new Uint8ClampedArray(photo.originalImageData.data),
-            photo.originalImageData.width,
-            photo.originalImageData.height
+            new Uint8ClampedArray(src.data),
+            src.width,
+            src.height
         );
         const data = img.data;
 
@@ -3285,7 +3401,10 @@ class VroonPhotoApp {
         const wh = (photo.state.whites || 0) / 100.0;
         const bl = (photo.state.blacks || 0) / 100.0;
 
-        for (let i = 0; i < data.length; i += 4) {
+        const basicNeutral = exp === 1 && cont === 1 && temp === 0 && tint === 0 && sat === 1 &&
+            vib === 0 && hl === 0 && sh === 0 && wh === 0 && bl === 0;
+
+        for (let i = 0; !basicNeutral && i < data.length; i += 4) {
             let r = data[i] * exp + temp + tint * 0.25;
             let g = data[i + 1] * exp - tint * 0.5;
             let b = data[i + 2] * exp - temp + tint * 0.25;
@@ -3317,7 +3436,11 @@ class VroonPhotoApp {
         }
 
         // 4. Tone Curve
+        let curveActive = false;
         if (this.curveLut) {
+            for (let k = 0; k < 256; k++) { if (this.curveLut[k] !== k) { curveActive = true; break; } }
+        }
+        if (curveActive) {
             for (let i = 0; i < data.length; i += 4) {
                 data[i]     = this.curveLut[data[i]];
                 data[i + 1] = this.curveLut[data[i + 1]];
@@ -3383,12 +3506,10 @@ class VroonPhotoApp {
 
         // 7. Lokale Aanpassingen (Pen, Hand/Touch of Muis op specifieke onderdelen van de foto)
         if (photo.localMaskCanvas && photo.hasLocalMask) {
-            this.applyLocalAdjustmentsToImage(img, photo);
+            this.applyLocalAdjustmentsToImage(img, photo, isPreview ? this.getScaledLocalMask(photo, img.width, img.height) : undefined);
         }
 
-        photo.currentImageData = img;
-        this.drawActiveCanvas();
-        this.updateHistogram(img);
+        return img;
     }
 
     // ═══════════════════════════════════════════════════════
@@ -3616,8 +3737,9 @@ class VroonPhotoApp {
                 return out;
             };
 
-            const blurTex = texture !== 0 ? fastBoxBlur(lumArr, 2) : null;
-            const blurClar = clarity !== 0 ? fastBoxBlur(lumArr, 7) : null;
+            const pxs = this._pxScale || 1;
+            const blurTex = texture !== 0 ? fastBoxBlur(lumArr, Math.max(1, Math.round(2 * pxs))) : null;
+            const blurClar = clarity !== 0 ? fastBoxBlur(lumArr, Math.max(1, Math.round(7 * pxs))) : null;
             const texAmt = (texture / 100.0) * 0.85;
             const clarAmt = (clarity / 100.0) * 0.75;
 
@@ -3725,7 +3847,8 @@ class VroonPhotoApp {
 
     applyLensBlur(img, amount, focusRange, bokehBoost) {
         const w = img.width, h = img.height, d = img.data;
-        const radius = Math.max(2, Math.round((amount / 100.0) * 14));
+        const pxs = this._pxScale || 1;
+        const radius = Math.max(pxs < 1 ? 1 : 2, Math.round((amount / 100.0) * 14 * pxs));
         const len = w * h;
         const tmp = new Uint8ClampedArray(d.length);
         const blurred = new Uint8ClampedArray(d.length);
@@ -4105,13 +4228,13 @@ class VroonPhotoApp {
         photo.hasLocalMask = true;
     }
 
-    applyLocalAdjustmentsToImage(img, photo) {
+    applyLocalAdjustmentsToImage(img, photo, maskDataOverride) {
         if (!photo.localMaskCanvas || !photo.hasLocalMask) return;
         const maskCtx = photo.localMaskCtx;
         if (!maskCtx) return;
 
         const w = img.width, h = img.height;
-        const maskData = maskCtx.getImageData(0, 0, w, h).data;
+        const maskData = maskDataOverride || maskCtx.getImageData(0, 0, w, h).data;
         const data = img.data;
         const ls = photo.localState || {};
 

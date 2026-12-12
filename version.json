@@ -1,11 +1,12 @@
 {
   "app_name": "vroonphoto",
-  "version": "1.8.2",
-  "build": 44,
-  "timestamp": "2026-12-12T20:00:20.350834+00:00",
-  "git_hash": "acefd8f",
+  "version": "1.8.3",
+  "build": 45,
+  "timestamp": "2026-12-12T20:13:13.805444+00:00",
+  "git_hash": "92aa202",
   "features": [
-    "🚀 Versie v1.8.2: Automatische versie-vernieuwing na elke toevoeging & directe live synchronisatie.",
+    "🚀 Versie v1.8.3: Automatische versie-vernieuwing na elke toevoeging & directe live synchronisatie.",
+    "🚀 Razendsnel bewerken van grote foto's (v1.8.3): schuifregelaars werken nu op een scherp verkleind voorbeeld (12-24 MP foto's: 5-90 ms in plaats van 0,2-1,4 seconden per beweging); kort na het loslaten volgt automatisch de volledige-resolutie render met exact hetzelfde eindresultaat. Export en opslaan krijgen altijd het volledige resultaat. Neutrale basis-aanpassingen en tone-curve worden overgeslagen, en onbewerkte foto's delen hun geheugen met het origineel.",
     "⚡ WASM-versnelling hersteld (v1.8.2): de WebAssembly-engine was ongeldig (ontbrekende stack-pointer) en werd nooit gebruikt, waardoor Chroma-ruisonderdrukking, B&W Helderheid/Korrel en Huidbescherming bij Rood-licht herstel niet werkten. Nu actief voor alle 9 kernels, met automatische JS-terugval bij zeer grote foto's en een eerlijke build-validatie.",
     "🚀 Versie v1.8.0 — Nieuwste Lightroom CC Mogelijkheden: 1) ✨ Auto Toon (histogram-optimalisatie met 1 klik), 2) 🤖 AI Slimme Maskers (Onderwerp, Lucht & Achtergrond), 3) ✨ Aanwezigheid (Textuur, Helderheid & Nevel Verwijderen / Dehaze), 4) 📸 Lensvervaging & Bokeh (dieptekaart met gezichtsbehoud & lichtbollen-boost), 5) 🎨 Kleurmixer & Puntkleur (HSL per kleur + 🎯 Pipet op foto), 6) 🌈 3-Weg Kleurgradatie (Schaduwen, Middentonen, Hooglichten & Balans), en 7) 🪟 Reflecties Verwijderen (glas- en schittering herstel).",
     "🪄 Naadloze Patch-Exemplar & Poisson Objectverwijdering (v1.7.7): Fundamentele vernieuwing van het verwijderpenseel ('✨ Wis Object'). De oude diffuse wazige interpolatie is volledig vervangen door een geavanceerde drieledige engine: 1) Automatische maskerdilatatie tegen randlekkage van het object, 2) Exemplar-gebaseerde patch-synthese die echte, scherpe achtergrondtextuur (gras, zand, stenen, muren, lucht, houtnerf) van de omgeving in het gat reconstrueert, en 3) 2D Poisson verlichtingsharmonisatie die omgevingslicht en kleurovergangen wiskundig continu doortrekt, waardoor naadlijnen 0,0% zichtbaar zijn. Inclusief automatische coördinatenkalibratie bij inzoomen en pannen.",
