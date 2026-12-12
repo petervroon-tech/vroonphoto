@@ -166,8 +166,11 @@ def verify_wasm_locally(wasm_path: str):
             p = subprocess.run([jsc_path, "-e", js_test], capture_output=True, text=True)
             if "VERIFY_OK" in p.stdout:
                 return True
+            print(f"⚠️ WASM validatie MISLUKT: {(p.stdout + p.stderr).strip()[:300]}")
+            return False
         except Exception as e:
             print(f"Waarschuwing bij lokale WASM verificatie: {e}")
+            return False
     return True
 
 def bump_version(old_ver: str, bump_type: str = "patch") -> str:
@@ -310,6 +313,8 @@ def main():
 
     if verify_wasm_locally(wasm_output):
         print("✅ WASM bytecode validatie geslaagd (JavaScriptCore WebAssembly runtime)")
+    else:
+        print("⚠️ WASM is niet geldig: de app valt automatisch terug op de JS-routines (zie bovenstaande melding).")
 
     auto_bump = not args.no_bump and not args.version
     version_info = update_version_file(

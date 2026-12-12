@@ -5028,7 +5028,7 @@ class VroonPhotoApp {
 
         // 1. Concert Podium Rood Licht (met LED Rolling Shutter Interferentiestrepen)
         const c1 = document.createElement('canvas'); c1.width = w; c1.height = h;
-        const ctx1 = c1.getContext('2d');
+        const ctx1 = c1.getContext("2d", { willReadFrequently: true });
         const bg1 = ctx1.createLinearGradient(0, 0, w, h);
         bg1.addColorStop(0, '#0a0305'); bg1.addColorStop(1, '#1e050c');
         ctx1.fillStyle = bg1; ctx1.fillRect(0, 0, w, h);
@@ -5060,7 +5060,7 @@ class VroonPhotoApp {
 
         // 2. Hoge ISO Nachtopname (Ruis)
         const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
-        const ctx2 = c2.getContext('2d');
+        const ctx2 = c2.getContext("2d", { willReadFrequently: true });
         ctx2.fillStyle = '#0b0f19'; ctx2.fillRect(0, 0, w, h);
         ctx2.fillStyle = '#1e293b'; ctx2.fillRect(150, 280, 220, 520);
         ctx2.fillRect(440, 180, 320, 620); ctx2.fillRect(830, 320, 250, 480);
@@ -5077,7 +5077,7 @@ class VroonPhotoApp {
 
         // 3. Berglandschap (Knallend Zwart-Wit Test)
         const c3 = document.createElement('canvas'); c3.width = w; c3.height = h;
-        const ctx3 = c3.getContext('2d');
+        const ctx3 = c3.getContext("2d", { willReadFrequently: true });
         const sky = ctx3.createLinearGradient(0, 0, 0, h);
         sky.addColorStop(0, '#38bdf8'); sky.addColorStop(0.5, '#bae6fd');
         sky.addColorStop(0.51, '#15803d'); sky.addColorStop(1, '#14532d');
@@ -5089,7 +5089,7 @@ class VroonPhotoApp {
 
         // 4. Gouden Uur Portret
         const c4 = document.createElement('canvas'); c4.width = w; c4.height = h;
-        const ctx4 = c4.getContext('2d');
+        const ctx4 = c4.getContext("2d", { willReadFrequently: true });
         const sun = ctx4.createRadialGradient(900, 200, 50, 900, 200, 700);
         sun.addColorStop(0, '#fef08a'); sun.addColorStop(0.5, '#f97316'); sun.addColorStop(1, '#7c2d12');
         ctx4.fillStyle = sun; ctx4.fillRect(0, 0, w, h);
@@ -5099,7 +5099,7 @@ class VroonPhotoApp {
 
         // 5. Straatfotografie
         const c5 = document.createElement('canvas'); c5.width = w; c5.height = h;
-        const ctx5 = c5.getContext('2d');
+        const ctx5 = c5.getContext("2d", { willReadFrequently: true });
         ctx5.fillStyle = '#1e293b'; ctx5.fillRect(0, 0, w, h);
         ctx5.fillStyle = '#334155'; ctx5.fillRect(200, 100, 300, 700); ctx5.fillRect(700, 150, 350, 650);
         ctx5.fillStyle = '#f8fafc'; ctx5.fillRect(520, 450, 40, 90);
@@ -5107,7 +5107,7 @@ class VroonPhotoApp {
 
         // 6. Vakantie Strand JPG (Object Verwijderen Test)
         const c6 = document.createElement('canvas'); c6.width = w; c6.height = h;
-        const ctx6 = c6.getContext('2d');
+        const ctx6 = c6.getContext("2d", { willReadFrequently: true });
         // Hemelsblauw & Zee
         const skySea = ctx6.createLinearGradient(0, 0, 0, h);
         skySea.addColorStop(0, '#38bdf8');
@@ -5133,7 +5133,7 @@ class VroonPhotoApp {
 
         // 7. Bewogen Portret (Scherpte Herstel & Gezichtsbehoud Test)
         const c7 = document.createElement('canvas'); c7.width = w; c7.height = h;
-        const ctx7 = c7.getContext('2d');
+        const ctx7 = c7.getContext("2d", { willReadFrequently: true });
         // Achtergrond natuur
         const bgGrad = ctx7.createLinearGradient(0, 0, w, h);
         bgGrad.addColorStop(0, '#166534'); bgGrad.addColorStop(1, '#14532d');
