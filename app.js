@@ -246,20 +246,39 @@ class WasmKernel {
         return false;
     }
 
+    // Zorgt dat het WASM-geheugen groot genoeg is (+ 1 MB stack aan de bovenkant) en zet de
+    // stack pointer op de bovenkant van het geheugen. Geeft false terug als de afbeelding niet
+    // past (bv. zeer grote foto op een apparaat met weinig geheugen) -> dan gebruikt de app de JS-routines.
     ensureMemory(size) {
-        if (!this.memory) return;
-        const currentBytes = this.memory.buffer.byteLength;
-        if (size > currentBytes) {
-            const pages = Math.ceil((size - currentBytes) / 65536) + 32;
-            this.memory.grow(pages);
+        if (!this.memory) return false;
+        const STACK_RESERVE = 1048576;
+        const need = size + STACK_RESERVE;
+        try {
+            const currentBytes = this.memory.buffer.byteLength;
+            if (need > currentBytes) {
+                const pages = Math.ceil((need - currentBytes) / 65536) + 32;
+                this.memory.grow(pages);
+            }
+        } catch (e) {
+            return false;
         }
+        const sp = this.instance && this.instance.exports.__stack_pointer;
+        if (sp) sp.value = this.memory.buffer.byteLength;
+        return true;
+    }
+
+    // True als de WASM-kernel beschikbaar is EN de afbeelding in het geheugen past.
+    wasmReady(fnName, bytesNeeded) {
+        return this.isReady
+            && !!this.instance.exports[fnName]
+            && this.ensureMemory(bytesNeeded);
     }
 
     recoverRedLight(imageData, threshold, strength, skinProtect, gamutCompress) {
         const { data, width, height } = imageData;
         const totalBytes = width * height * 4;
 
-        if (this.isReady && this.instance.exports.vroon_recover_red_light) {
+        if (this.wasmReady('vroon_recover_red_light', totalBytes)) {
             this.ensureMemory(totalBytes);
             const mem = new Uint8Array(this.memory.buffer);
             mem.set(data.subarray(0, totalBytes), 0);
@@ -295,7 +314,7 @@ class WasmKernel {
         const { data, width, height } = imageData;
         const totalBytes = width * height * 4;
 
-        if (this.isReady && this.instance.exports.vroon_remove_stage_banding) {
+        if (this.wasmReady("vroon_remove_stage_banding", totalBytes + height * 24)) {
             this.ensureMemory(totalBytes);
             const mem = new Uint8Array(this.memory.buffer);
             mem.set(data.subarray(0, totalBytes), 0);
@@ -373,7 +392,7 @@ class WasmKernel {
         const { data, width, height } = imageData;
         const totalBytes = width * height * 4;
 
-        if (this.isReady && this.instance.exports.vroon_denoise_bilateral) {
+        if (this.wasmReady('vroon_denoise_bilateral', totalBytes * 2)) {
             const srcOff = 0, dstOff = totalBytes;
             this.ensureMemory(totalBytes * 2);
             const mem = new Uint8Array(this.memory.buffer);
@@ -423,7 +442,7 @@ class WasmKernel {
         const { data, width, height } = imageData;
         const totalBytes = width * height * 4;
 
-        if (this.isReady && this.instance.exports.vroon_punchy_bw) {
+        if (this.wasmReady('vroon_punchy_bw', totalBytes * 2)) {
             const srcOff = 0, dstOff = totalBytes;
             this.ensureMemory(totalBytes * 2);
             const mem = new Uint8Array(this.memory.buffer);
@@ -456,7 +475,7 @@ class WasmKernel {
         const srcBytes = sw * sh * 4, dstBytes = dw * dh * 4;
         const dstImageData = new ImageData(dw, dh);
 
-        if (this.isReady && this.instance.exports.vroon_super_res_2x) {
+        if (this.wasmReady('vroon_super_res_2x', srcBytes + dstBytes)) {
             const srcOff = 0, dstOff = srcBytes;
             this.ensureMemory(srcBytes + dstBytes);
             const mem = new Uint8Array(this.memory.buffer);
@@ -499,7 +518,7 @@ class WasmKernel {
         const statusBytes = totalPixels;
         const neededMemory = totalBytes + maskBytes + statusBytes + (totalPixels * 12);
 
-        if (this.isReady && this.instance.exports.vroon_smart_inpaint) {
+        if (this.wasmReady('vroon_smart_inpaint', neededMemory)) {
             const imgOff = 0, maskOff = totalBytes;
             this.ensureMemory(neededMemory);
             const mem = new Uint8Array(this.memory.buffer);
@@ -823,7 +842,7 @@ class WasmKernel {
         const { data, width, height } = imageData;
         const totalBytes = width * height * 4;
 
-        if (this.isReady && this.instance.exports.vroon_smart_deblur) {
+        if (this.wasmReady('vroon_smart_deblur', totalBytes)) {
             this.ensureMemory(totalBytes);
             const mem = new Uint8Array(this.memory.buffer);
             mem.set(data.subarray(0, totalBytes), 0);
@@ -874,7 +893,7 @@ class WasmKernel {
         const { data, width, height } = imageData;
         const totalBytes = width * height * 4;
 
-        if (this.isReady && this.instance.exports.vroon_apply_vignette) {
+        if (this.wasmReady('vroon_apply_vignette', totalBytes)) {
             this.ensureMemory(totalBytes);
             const mem = new Uint8Array(this.memory.buffer);
             mem.set(data.subarray(0, totalBytes), 0);

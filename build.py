@@ -29,6 +29,19 @@ def encode_u32(val: int) -> bytes:
             break
     return bytes(res)
 
+def encode_s32(val: int) -> bytes:
+    """Signed LEB128 (voor i32.const in WASM)."""
+    res = bytearray()
+    while True:
+        b = val & 0x7f
+        val >>= 7
+        done = (val == 0 and not (b & 0x40)) or (val == -1 and (b & 0x40))
+        if done:
+            res.append(b)
+            break
+        res.append(b | 0x80)
+    return bytes(res)
+
 def get_git_hash() -> str:
     try:
         r = subprocess.run(
@@ -105,12 +118,27 @@ def build_wasm(output_path: str) -> int:
     mem_payload += encode_u32(1)
     mem_payload.append(1)
     mem_payload += encode_u32(256)
-    mem_payload += encode_u32(2048)
+    mem_payload += encode_u32(4096)
     out.append(5)
     out += encode_u32(len(mem_payload))
     out += mem_payload
 
-    # 4. Export section: export memory and 9 functions
+    # 3b. Global section: de door clang geimporteerde __stack_pointer (global 0) moet in de
+    # handmatig samengestelde module zelf gedefinieerd worden, anders is de module ongeldig
+    # ("unknown global"). Mutable i32, startwaarde = bovenkant van het initiele geheugen;
+    # de browser (app.js) zet deze na elke geheugen-groei opnieuw op de bovenkant.
+    global_payload = bytearray()
+    global_payload += encode_u32(1)
+    global_payload.append(0x7f)  # i32
+    global_payload.append(0x01)  # mutable
+    global_payload.append(0x41)  # i32.const
+    global_payload += encode_s32(256 * 65536)
+    global_payload.append(0x0b)  # end
+    out.append(6)
+    out += encode_u32(len(global_payload))
+    out += global_payload
+
+    # 4. Export section: export memory, stack pointer and 9 functions
     funcs = [
         "vroon_recover_red_light",
         "vroon_denoise_bilateral",
@@ -123,8 +151,9 @@ def build_wasm(output_path: str) -> int:
         "vroon_apply_vignette"
     ]
     exp_payload = bytearray()
-    exp_payload += encode_u32(1 + len(funcs))
+    exp_payload += encode_u32(2 + len(funcs))
     exp_payload += encode_u32(len("memory")) + b"memory" + bytes([0x02, 0x00])
+    exp_payload += encode_u32(len("__stack_pointer")) + b"__stack_pointer" + bytes([0x03, 0x00])
 
     for idx, name in enumerate(funcs):
         bname = name.encode("utf-8")
@@ -243,6 +272,8 @@ def update_version_file(version_path: str, forced_ver: str = None, forced_sha: s
         "git_hash": forced_sha or get_git_hash(),
         "features": [
             f"🚀 Versie v{new_version}: Automatische versie-vernieuwing na elke toevoeging & directe live synchronisatie.",
+            "⚡ WASM-versnelling hersteld (v1.8.2): de WebAssembly-engine was ongeldig (ontbrekende stack-pointer) en werd nooit gebruikt, waardoor Chroma-ruisonderdrukking, B&W Helderheid/Korrel en Huidbescherming bij Rood-licht herstel niet werkten. Nu actief voor alle 9 kernels, met automatische JS-terugval bij zeer grote foto's en een eerlijke build-validatie.",
+            "🚀 Versie v1.8.0 — Nieuwste Lightroom CC Mogelijkheden: 1) ✨ Auto Toon (histogram-optimalisatie met 1 klik), 2) 🤖 AI Slimme Maskers (Onderwerp, Lucht & Achtergrond), 3) ✨ Aanwezigheid (Textuur, Helderheid & Nevel Verwijderen / Dehaze), 4) 📸 Lensvervaging & Bokeh (dieptekaart met gezichtsbehoud & lichtbollen-boost), 5) 🎨 Kleurmixer & Puntkleur (HSL per kleur + 🎯 Pipet op foto), 6) 🌈 3-Weg Kleurgradatie (Schaduwen, Middentonen, Hooglichten & Balans), en 7) 🪟 Reflecties Verwijderen (glas- en schittering herstel).",
             "🪄 Naadloze Patch-Exemplar & Poisson Objectverwijdering (v1.7.7): Fundamentele vernieuwing van het verwijderpenseel ('✨ Wis Object'). De oude diffuse wazige interpolatie is volledig vervangen door een geavanceerde drieledige engine: 1) Automatische maskerdilatatie tegen randlekkage van het object, 2) Exemplar-gebaseerde patch-synthese die echte, scherpe achtergrondtextuur (gras, zand, stenen, muren, lucht, houtnerf) van de omgeving in het gat reconstrueert, en 3) 2D Poisson verlichtingsharmonisatie die omgevingslicht en kleurovergangen wiskundig continu doortrekt, waardoor naadlijnen 0,0% zichtbaar zijn. Inclusief automatische coördinatenkalibratie bij inzoomen en pannen.",
             "🎨 28 Officiële Lightroom CC Presets & Categorieën (v1.7.6): Volledig assortiment van authentieke Lightroom CC presets geïntegreerd in de studio, onderverdeeld in 7 categorieën (Portretten, Landschap, Reis & Architectuur, Cinematic & Creatief, Vintage Analoge Film, Zwart-Wit en Herstel & Hulpmiddelen). Inclusief snelle categorie-filterknoppen (Alle, Portret, Landschap, Reis, Cinematic, Film, Zwart-Wit, Herstel), actieve preset-tags en traploze intensiteitsregelaar (0-200%).",
             "⚡ 120 FPS Prestatie-Optimalisatie voor MacBooks & Trackpad (v1.7.5): Complete eliminatie van haperingen en vertragingen bij het bewegen met de muis of het trackpad over de foto. Dubbele event listeners verwijderd; cursor-cirkel ontkoppeld van zware herberekeningen (forced layout recalculation / getBoundingClientRect geëlimineerd) en overgezet naar hardware-versnelde GPU compositing (translate3d via requestAnimationFrame); penseelstreken (inpaint & lokaal masker) renderen nu direct met 120 FPS zonder 24-megapixel putImageData herhalingen per pixel; fotowisselingen in de filmstrip zijn direct (0ms) zonder telkens alle DOM elementen opnieuw op te bouwen; en alle schuifregelaars zijn gekoppeld aan vloeiende requestAnimationFrame rendering.",
